@@ -1,0 +1,15 @@
+name: Runner-Test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  runner-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Betriebssystem und Architektur anzeigen
+        run: uname -sm
