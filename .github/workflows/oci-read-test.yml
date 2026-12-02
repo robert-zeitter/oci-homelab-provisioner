@@ -1,0 +1,55 @@
+name: OCI-Lesetest
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  list-instances:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Oracle Python SDK installieren
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oci-venv"
+          "$RUNNER_TEMP/oci-venv/bin/python" -m pip install --quiet "oci==2.193.0"
+
+      - name: Instanzen im Root Compartment zählen
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_API_PRIVATE_KEY: ${{ secrets.OCI_API_PRIVATE_KEY }}
+        run: |
+          "$RUNNER_TEMP/oci-venv/bin/python" - <<'PY'
+          import os
+          import sys
+
+          import oci
+
+          config = {
+              "region": "eu-frankfurt-1",
+              "user": os.environ["OCI_USER_OCID"].strip(),
+              "tenancy": os.environ["OCI_TENANCY_OCID"].strip(),
+              "fingerprint": os.environ["OCI_FINGERPRINT"].strip(),
+              "key_content": os.environ["OCI_API_PRIVATE_KEY"].strip(),
+          }
+
+          if not all(config.values()):
+              sys.exit("Mindestens ein OCI-Secret fehlt oder ist leer. Bitte die vier Secret-Namen prüfen.")
+
+          try:
+              compute = oci.core.ComputeClient(config)
+              response = oci.pagination.list_call_get_all_results(
+                  compute.list_instances,
+                  compartment_id=config["tenancy"],
+              )
+          except oci.exceptions.ServiceError as error:
+              sys.exit(f"OCI-Anfrage fehlgeschlagen: HTTP {error.status} ({error.code}).")
+          except Exception as error:
+              sys.exit(f"Lesetest fehlgeschlagen ({type(error).__name__}).")
+
+          print(f"OCI-Lesetest erfolgreich. Instanzen im Root Compartment: {len(response.data)}")
+          PY
